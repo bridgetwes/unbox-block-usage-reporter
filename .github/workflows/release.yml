@@ -1,0 +1,57 @@
+name: Create Release
+
+on:
+  push:
+    tags:
+      - '*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v2
+    
+    - name: Create Zip
+      id: package
+      run: |
+        SLUG="unbox-block-usage-reporter"
+        VERSION="${GITHUB_REF_NAME#v}"
+        ASSET="${SLUG}-${VERSION}.zip"
+        STAGE="$(mktemp -d)"
+        mkdir -p "${STAGE}/${SLUG}"
+        rsync -a \
+          --exclude '.git' \
+          --exclude '.github' \
+          --exclude '.DS_Store' \
+          --exclude 'package.json' \
+          --exclude 'package-lock.json' \
+          ./ "${STAGE}/${SLUG}/"
+        (
+          cd "${STAGE}"
+          zip -r "${GITHUB_WORKSPACE}/${ASSET}" "${SLUG}"
+        )
+        echo "asset=${ASSET}" >> "$GITHUB_OUTPUT"
+      
+    - name: Create Release
+      id: create_release
+      uses: actions/create-release@v1
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        tag_name: ${{ github.ref }}
+        release_name: Release ${{ github.ref }}
+        draft: false
+        prerelease: false
+        
+    - name: Upload Release Asset
+      uses: actions/upload-release-asset@v1
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        upload_url: ${{ steps.create_release.outputs.upload_url }}
+        asset_path: ./${{ steps.package.outputs.asset }}
+        asset_name: ${{ steps.package.outputs.asset }}
+        asset_content_type: application/zip 
